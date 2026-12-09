@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Get Out! — Tactical Portal Board Game | getout.ekkman.site</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --p1-color: #22C55E;
+      --p2-color: #EF4444;
+      --portal-top: #38BDF8;
+      --portal-bot: #A855F7;
+      --bg-page: #090A0F;
+      --bg-card: #12141C;
+      --bg-subtle: #181B25;
+      --bg-hover: #212533;
+      --border-hairline: #27272A;
+      --border-strong: #3F3F46;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+      --cell-light: #161923;
+      --cell-dark: #10121A;
+      --coord-color: #475569;
+    }
+
+    html.light {
+      --bg-page: #F8FAFC;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --bg-hover: #E2E8F0;
+      --border-hairline: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --cell-light: #FFFFFF;
+      --cell-dark: #F1F5F9;
+      --coord-color: #94A3B8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Inter', system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .card-surface {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .subtle-surface {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .hairline-border {
+      border-color: var(--border-hairline);
+    }
+
+    .muted-text {
+      color: var(--text-muted);
+    }
+
+    /* Arena & 5x5 Board Frames */
+    .arena-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    .connector-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .mini-board-frame {
+      position: relative;
+      z-index: 10;
+      padding: 4px;
+      border-radius: 12px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.45);
+      width: 210px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    html.light .mini-board-frame {
+      box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
+    }
+
+    @media (max-width: 480px) {
+      .mini-board-frame {
+        width: 174px;
+        padding: 3px;
+      }
+    }
+
+    .grid-5x5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      aspect-ratio: 1 / 1;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-hairline);
+      background-color: var(--cell-light);
+    }
+
+    .cell-5x5 {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      cursor: pointer;
+      transition: background-color 0.14s ease;
+    }
+
+    .cell-5x5:nth-child(5n) {
+      border-right: none;
+    }
+
+    .cell-5x5:nth-last-child(-n+5) {
+      border-bottom: none;
+    }
+
+    /* Portal Ring Aesthetics */
+    .portal-ring {
+      position: absolute;
+      inset: 14%;
+      border-radius: 9999px;
+      border: 2px dashed currentColor;
+      opacity: 0.72;
+      pointer-events: none;
+      animation: portalSpin 14s linear infinite;
+    }
+
+    .portal-core {
+      position: absolute;
+      inset: 28%;
+      border-radius: 9999px;
+      background: radial-gradient(circle, currentColor 0%, transparent 75%);
+      opacity: 0.24;
+      pointer-events: none;
+    }
+
+    @keyframes portalSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Valid Move & Teleport Indicators */
+    .move-dot {
+      width: 28%;
+      height: 28%;
+      border-radius: 9999px;
+      pointer-events: none;
+      z-index: 12;
+      opacity: 0.85;
+      transition: transform 0.15s ease;
+    }
+
+    .cell-5x5:hover .move-dot {
+      transform: scale(1.25);
+      opacity: 1;
+    }
+
+    .teleport-ring-target {
+      position: absolute;
+      inset: 10%;
+      border-radius: 9999px;
+      border: 2px solid #38BDF8;
+      background-color: rgba(56, 189, 248, 0.16);
+      pointer-events: none;
+      z-index: 12;
+      animation: pulseTarget 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseTarget {
+      0%, 100% { transform: scale(0.94); opacity: 0.8; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+
+    /* Piece Styling */
+    .piece-token {
+      position: relative;
+      z-index: 15;
+      width: 78%;
+      height: 78%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.16s cubic-bezier(0.2, 0.88, 0.32, 1), filter 0.16s ease;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+    }
+
+    .piece-token.selected {
+      transform: translateY(-2px) scale(1.15);
+      filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.5));
+    }
+
+    .piece-token.teleport-flash {
+      animation: warpIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes warpIn {
+      0% { transform: scale(0.35) rotate(-25deg); opacity: 0.2; }
+      65% { transform: scale(1.16) rotate(5deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    .type-badge {
+      position: absolute;
+      bottom: -1px;
+      right: -1px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7.5px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 1.5px 3px;
+      border-radius: 4px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+      pointer-events: none;
+    }
+
+    .last-move-tint {
+      position: absolute;
+      inset: 0;
+      background-color: rgba(56, 189, 248, 0.16);
+      pointer-events: none;
+    }
+
+    .selected-cell-tint {
+      position: absolute;
+      inset: 0;
+      opacity: 0.22;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Minimalist Top Navigation Bar -->
+  <header class="w-full border-b hairline-border card-surface sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 h-12 flex items-center justify-between">
+      <button id="btn-nav-home" class="flex items-center gap-2.5 group focus:outline-none">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-white transition-transform group-hover:scale-105"
+              style="background-color: var(--p1-color);">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 17L17 7"/><path d="M8 7h9v9"/>
+          </svg>
+        </span>
+        <span class="font-bold tracking-tight text-sm">Get Out!</span>
+        <span class="hidden sm:inline-block font-mono text-[11px] px-1.5 py-0.5 rounded subtle-surface muted-text">getout.ekkman.site</span>
+      </button>
+
+      <div class="flex items-center gap-1.5">
+        <button id="btn-open-rules" class="px-2.5 py-1.5 rounded-lg text-xs font-medium subtle-surface hover:opacity-85 transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 muted-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span>How to Play</span>
+        </button>
+
+        <button id="btn-quick-sound" class="p-1.5 rounded-lg subtle-surface hover:opacity-85 transition" aria-label="Toggle sound" title="Toggle Sound">
+          <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" class="hidden w-4 h-4 muted-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+
+        <button id="btn-toggle-theme" class="p-1.5 rounded-lg subtle-surface hover:opacity-85 transition" aria-label="Toggle theme" title="Toggle Light/Dark Theme">
+          <svg id="icon-sun" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="icon-moon" class="hidden w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+
+        <button id="btn-open-settings" class="p-1.5 rounded-lg subtle-surface hover:opacity-85 transition" aria-label="Settings" title="Settings">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-3xl mx-auto px-3 py-3 flex flex-col items-center justify-center">
+
+    <!-- ==================== VIEW 1: MINIMALIST LOBBY CARD ==================== -->
+    <section id="view-lobby" class="w-full max-w-[360px] card-surface rounded-2xl p-6 flex flex-col gap-5 shadow-sm">
+      <div class="flex flex-col items-center text-center gap-2">
+        <div id="lobby-piece-strip" class="flex items-center justify-center gap-2 py-1"></div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Get Out!</h1>
+          <p class="text-xs muted-text mt-0.5">Cross three 5&times;5 portal grids to breach the opponent's goal line.</p>
+        </div>
+      </div>
+
+      <!-- Segmented Mode Selector -->
+      <div class="grid grid-cols-3 gap-1 p-1 rounded-xl subtle-surface">
+        <button data-mode="bot" class="mode-pill py-1.5 rounded-lg text-xs font-semibold transition card-surface shadow-xs">
+          Play Bot
+        </button>
+        <button data-mode="online" class="mode-pill py-1.5 rounded-lg text-xs font-medium muted-text hover:opacity-90 transition">
+          Online
+        </button>
+        <button data-mode="local" class="mode-pill py-1.5 rounded-lg text-xs font-medium muted-text hover:opacity-90 transition">
+          Pass &amp; Play
+        </button>
+      </div>
+
+      <!-- Panel: Play vs Bot -->
+      <div id="panel-bot" class="flex flex-col gap-3.5">
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium muted-text">AI Strategy</span>
+            <span id="diff-caption" class="text-[11px] font-mono muted-text">Portal-aware</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-diff="casual" class="diff-pill py-2 px-3 rounded-xl text-xs font-medium subtle-surface transition flex items-center justify-center">
+              <span>Casual</span>
+            </button>
+            <button data-diff="tactical" class="diff-pill py-2 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center"
+                    style="border-color: var(--p1-color); color: var(--p1-color);">
+              <span>Tactical</span>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-start-bot" class="w-full py-2.5 rounded-xl text-xs font-semibold text-white transition hover:opacity-95 active:scale-[0.99]"
+                style="background-color: var(--p1-color);">
+          Start Match
+        </button>
+      </div>
+
+      <!-- Panel: Online Multiplayer -->
+      <div id="panel-online" class="hidden flex-col gap-3">
+        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg subtle-surface text-[11px]">
+          <span class="muted-text">Multiplayer Sync</span>
+          <span id="cloud-status-badge" class="font-mono text-emerald-400 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span>Ready</span>
+          </span>
+        </div>
+
+        <button id="btn-create-room" class="w-full py-2.5 rounded-xl text-xs font-semibold text-white transition hover:opacity-95 active:scale-[0.99]"
+                style="background-color: var(--p1-color);">
+          Create Room
+        </button>
+
+        <div class="flex items-center gap-3">
+          <div class="h-px flex-1 bg-[var(--border-hairline)]"></div>
+          <span class="text-[11px] muted-text">or join with code</span>
+          <div class="h-px flex-1 bg-[var(--border-hairline)]"></div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input id="input-room-code" type="text" maxlength="6" placeholder="ROOM CODE"
+                 class="flex-1 px-3 py-2 rounded-xl text-xs font-mono uppercase tracking-wider subtle-surface focus:outline-none" />
+          <button id="btn-join-room" class="px-4 py-2 rounded-xl text-xs font-semibold subtle-surface hover:opacity-85 transition">
+            Join
+          </button>
+        </div>
+
+        <!-- Waiting / Invite Box -->
+        <div id="lobby-wait-box" class="hidden p-3 rounded-xl subtle-surface flex-col gap-2 border border-sky-500/30">
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+              <span id="lobby-wait-text" class="font-semibold">Room ABC123</span>
+              <span id="lobby-wait-timer" class="font-mono text-[11px] muted-text">0:00</span>
+            </div>
+            <button id="btn-cancel-wait" class="text-[11px] text-rose-400 font-medium hover:underline">Cancel</button>
+          </div>
+          <p class="text-[11px] muted-text">Share this link or code with a friend (works across tabs or devices):</p>
+          <div id="lobby-invite-row" class="flex items-center gap-1.5">
+            <input id="input-invite-url" type="text" readonly class="flex-1 text-[11px] font-mono px-2.5 py-1.5 rounded-lg card-surface muted-text focus:outline-none" />
+            <button id="btn-copy-link" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white shrink-0" style="background-color: var(--p1-color);">
+              Copy
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel: Pass & Play -->
+      <div id="panel-local" class="hidden flex-col gap-3">
+        <p class="text-xs muted-text text-center py-1 leading-relaxed">
+          Two players alternate turns on the same screen. Portal jumps are free actions!
+        </p>
+        <button id="btn-start-local" class="w-full py-2.5 rounded-xl text-xs font-semibold text-white transition hover:opacity-95 active:scale-[0.99]"
+                style="background-color: var(--p1-color);">
+          Start Local Game
+        </button>
+      </div>
+
+      <!-- Footer Link -->
+      <div class="pt-2.5 border-t hairline-border flex items-center justify-between text-xs">
+        <button id="btn-lobby-rules" class="font-medium hover:underline flex items-center gap-1" style="color: var(--p1-color);">
+          <span>Rules &amp; 5 Piece Types</span>
+          <span>&rarr;</span>
+        </button>
+        <span class="font-mono text-[11px] muted-text">3&times;(5&times;5) Portals</span>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: ACTIVE 3-BOARD PORTAL ARENA ==================== -->
+    <section id="view-game" class="hidden w-full max-w-[540px] flex-col items-center gap-2">
+
+      <!-- Top Player Bar (Opponent) -->
+      <div id="bar-p2" class="w-full max-w-[440px] px-3 py-1.5 rounded-xl card-surface flex items-center justify-between transition-all">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="avatar-p2" class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-white font-mono text-[10px] font-bold"
+               style="background-color: var(--p2-color);">
+            OPP
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="label-p2-name" class="text-xs font-semibold truncate">Opponent</span>
+            <span id="count-p2" class="font-mono text-[10px] px-1.5 py-0.5 rounded subtle-surface muted-text">10 pcs</span>
+          </div>
+        </div>
+        <span id="turn-pill-p2" class="hidden px-2 py-0.5 rounded-md text-[10px] font-semibold text-white shrink-0"
+              style="background-color: var(--p2-color);">
+          Opponent's Turn
+        </span>
+      </div>
+
+      <!-- Three 5x5 Boards Connected by Portals -->
+      <div id="arena-wrapper" class="arena-wrapper flex flex-col gap-3 py-1">
+        <!-- Dynamic SVG Portal Connectors Overlay -->
+        <svg id="portal-connectors-svg" class="connector-svg"></svg>
+
+        <!-- Row 1: Top Board (Opponent's Territory - Left Aligned) -->
+        <div class="w-full flex justify-start pl-1 sm:pl-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-rose-400">Sector 3 &bull; Opponent Goal</span>
+              <span class="font-mono text-[9px] muted-text">5&times;5</span>
+            </div>
+            <div id="frame-board-0" class="mini-board-frame">
+              <div id="grid-board-0" class="grid-5x5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Middle Board (Nexus / Transit Zone - Right Aligned) -->
+        <div class="w-full flex justify-end pr-1 sm:pr-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-sky-400">Sector 2 &bull; Portal Nexus</span>
+              <span class="font-mono text-[9px] muted-text">5&times;5</span>
+            </div>
+            <div id="frame-board-1" class="mini-board-frame">
+              <div id="grid-board-1" class="grid-5x5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Bottom Board (Player's Territory - Left Aligned) -->
+        <div class="w-full flex justify-start pl-1 sm:pl-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-400">Sector 1 &bull; Your Base</span>
+              <span class="font-mono text-[9px] muted-text">5&times;5</span>
+            </div>
+            <div id="frame-board-2" class="mini-board-frame">
+              <div id="grid-board-2" class="grid-5x5"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Free Portal Action Prompt Bar (when selected piece stands on a portal) -->
+      <div id="portal-action-bar" class="hidden w-full max-w-[440px]">
+        <button id="btn-use-portal" class="w-full py-2 rounded-xl text-xs font-semibold bg-sky-500/20 border border-sky-400/50 text-sky-300 hover:bg-sky-500/30 transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          </svg>
+          <span>Teleport Through Portal (Free Action — Keeps Turn)</span>
+        </button>
+      </div>
+
+      <!-- Confirm Move Bar (when Confirm Move setting is ON) -->
+      <div id="confirm-bar" class="hidden w-full max-w-[440px] grid grid-cols-2 gap-2">
+        <button id="btn-confirm-move" class="py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition">
+          Confirm Move
+        </button>
+        <button id="btn-cancel-move" class="py-1.5 rounded-xl text-xs font-semibold subtle-surface hover:opacity-80 transition">
+          Cancel
+        </button>
+      </div>
+
+      <!-- Bottom Player Bar (You) -->
+      <div id="bar-p1" class="w-full max-w-[440px] px-3 py-1.5 rounded-xl card-surface flex items-center justify-between transition-all">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="avatar-p1" class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-white font-mono text-[10px] font-bold"
+               style="background-color: var(--p1-color);">
+            YOU
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="label-p1-name" class="text-xs font-semibold truncate">You</span>
+            <span id="move-counter-badge" class="font-mono text-[10px] muted-text">Turn 1</span>
+          </div>
+        </div>
+        <span id="turn-pill-p1" class="px-2 py-0.5 rounded-md text-[10px] font-semibold text-white shrink-0"
+              style="background-color: var(--p1-color);">
+          Your Turn
+        </span>
+      </div>
+
+      <!-- Compact Action Bar -->
+      <div class="w-full max-w-[440px] grid grid-cols-3 gap-1.5">
+        <button id="btn-undo" class="py-1.5 rounded-xl text-xs font-medium subtle-surface hover:opacity-85 transition disabled:opacity-40 flex items-center justify-center gap-1">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+          </svg>
+          <span>Undo</span>
+        </button>
+        <button id="btn-restart" class="py-1.5 rounded-xl text-xs font-medium subtle-surface hover:opacity-85 transition flex items-center justify-center gap-1">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+          </svg>
+          <span>Restart</span>
+        </button>
+        <button id="btn-leave" class="py-1.5 rounded-xl text-xs font-medium subtle-surface text-rose-400 hover:opacity-85 transition flex items-center justify-center gap-1">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Leave</span>
+        </button>
+      </div>
+
+      <!-- Contextual Hint Line -->
+      <div id="piece-hint-line" class="w-full max-w-[440px] text-center text-[11px] muted-text min-h-[16px] px-2 truncate">
+        Select any of your 10 pieces to move 1 step forward or teleport via portals.
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Minimalist Credits Footer -->
+  <footer class="w-full max-w-3xl mx-auto px-4 pb-3 pt-1 flex items-center justify-center">
+    <p class="text-[11px] muted-text flex items-center gap-1">
+      <span>Game made with</span>
+      <span class="relative inline-flex items-center">
+        <span id="samcut-easter-egg"
+              role="tooltip"
+              class="hidden absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 rounded-lg text-[10px] font-medium whitespace-nowrap card-surface border hairline-border shadow-md pointer-events-none z-40"
+              style="color: var(--text-main);">
+          Sldexx thanks for the pen :D
+        </span>
+        <span id="btn-credit-samcut"
+              class="cursor-default select-none focus:outline-none">
+          Samcut_NT
+        </span>
+      </span>
+    </p>
+  </footer>
+
+  <!-- ==================== VICTORY MODAL ==================== -->
+  <div id="modal-victory" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-xs card-surface rounded-2xl p-6 text-center flex flex-col gap-3 shadow-xl">
+      <div id="victory-badge" class="w-11 h-11 rounded-xl mx-auto flex items-center justify-center text-white"
+           style="background-color: var(--p1-color);">
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+        </svg>
+      </div>
+      <div>
+        <h2 id="victory-heading" class="text-lg font-bold tracking-tight">You Win!</h2>
+        <p id="victory-desc" class="text-xs muted-text mt-1">Reached the opponent's goal line.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button id="btn-win-home" class="py-2 rounded-xl text-xs font-semibold subtle-surface hover:opacity-85 transition">
+          Lobby
+        </button>
+        <button id="btn-win-again" class="py-2 rounded-xl text-xs font-semibold text-white hover:opacity-95 transition"
+                style="background-color: var(--p1-color);">
+          Rematch
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HOW TO PLAY MODAL ==================== -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md card-surface rounded-2xl max-h-[86vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="px-5 py-3.5 border-b hairline-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold">How to Play</h2>
+          <span class="font-mono text-[10px] px-1.5 py-0.5 rounded subtle-surface muted-text">3&times;(5&times;5) Arena</span>
+        </div>
+        <button id="btn-close-rules" class="text-xs font-medium muted-text hover:opacity-80 px-2 py-1 rounded-lg subtle-surface">Close</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex flex-col gap-3.5 text-xs">
+        <div class="p-3.5 rounded-xl subtle-surface flex flex-col gap-1.5">
+          <span class="font-bold text-emerald-400">1. Objective</span>
+          <p class="muted-text leading-relaxed">
+            Each player commands <strong>10 pieces</strong> across three linked <strong>5&times;5 boards</strong>. Get any one of your pieces onto the opponent's colored goal line (top row of Sector 3 for You; bottom row of Sector 1 for Opponent) to win!
+          </p>
+        </div>
+
+        <div class="p-3.5 rounded-xl subtle-surface flex flex-col gap-1.5">
+          <span class="font-bold text-sky-400">2. Movement &amp; Free Portal Jumps</span>
+          <p class="muted-text leading-relaxed">
+            &bull; <strong>Forward Advance:</strong> All pieces currently move <strong>1 square straight forward</strong> into an empty square. Pieces cannot capture in this phase.<br>
+            &bull; <strong>Portal Transit (Free Action):</strong> Stepping onto a portal or clicking a piece standing on a portal teleports it to the linked portal on the connected board <strong>without spending your turn</strong>! You still get to make your board move afterward.
+          </p>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold">3. The 5 Piece Classes (2 of each = 10 per side)</span>
+            <span class="text-[10px] muted-text">2 Striker &bull; 3 Utility</span>
+          </div>
+          <div id="rules-pieces-container" class="flex flex-col gap-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-sm card-surface rounded-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="px-5 py-3.5 border-b hairline-border flex items-center justify-between">
+        <h2 class="text-sm font-bold">Settings</h2>
+        <button id="btn-close-settings" class="text-xs font-semibold px-2.5 py-1 rounded-lg text-white" style="background-color: var(--p1-color);">Done</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex flex-col gap-4 text-xs">
+        <div class="flex flex-col gap-2">
+          <label class="flex items-center justify-between p-2.5 rounded-xl subtle-surface cursor-pointer">
+            <div>
+              <div class="font-semibold">Confirm Move</div>
+              <div class="text-[11px] muted-text">Preview destination before committing</div>
+            </div>
+            <input id="opt-confirm" type="checkbox" class="w-4 h-4 rounded cursor-pointer accent-emerald-500" />
+          </label>
+
+          <label class="flex items-center justify-between p-2.5 rounded-xl subtle-surface cursor-pointer">
+            <div>
+              <div class="font-semibold">Sound Effects</div>
+              <div class="text-[11px] muted-text">Board clicks, portal warps &amp; victory chimes</div>
+            </div>
+            <input id="opt-sound" type="checkbox" checked class="w-4 h-4 rounded cursor-pointer accent-emerald-500" />
+          </label>
+        </div>
+
+        <!-- Custom Player Colors -->
+        <div class="flex flex-col gap-2.5 pt-2 border-t hairline-border">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">Piece &amp; Goal Colors</span>
+            <button id="btn-reset-colors" class="text-[11px] muted-text hover:underline">Reset defaults</button>
+          </div>
+
+          <div class="p-3 rounded-xl subtle-surface flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="font-medium">Your Color</span>
+              <input id="color-p1" type="color" value="#22C55E" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent" />
+            </div>
+            <div id="swatches-p1" class="flex items-center gap-1.5 flex-wrap"></div>
+          </div>
+
+          <div class="p-3 rounded-xl subtle-surface flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="font-medium">Opponent Color</span>
+              <input id="color-p2" type="color" value="#EF4444" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent" />
+            </div>
+            <div id="swatches-p2" class="flex items-center gap-1.5 flex-wrap"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Toast -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl text-xs font-medium card-surface shadow-lg border hairline-border opacity-0 pointer-events-none transition-opacity duration-200">
+    Notice
+  </div>
+
+  <!-- ==================== COMPLETE GAME ENGINE & MULTIPLAYER ==================== -->
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION & STATE
+    // =========================================================================
+    const Config = {
+      theme: 'dark', // Default theme: Dark Mode
+      p1Color: '#22C55E',
+      p2Color: '#EF4444',
+      confirmMove: false,
+      soundEnabled: true
+    };
+
+    const State = {
+      lobbyMode: 'bot',
+      gameMode: 'bot', // 'bot' | 'local' | 'online'
+      botDiff: 'tactical',
+      localPlayer: 1, // 1 (Bottom/Green) or 2 (Top/Red)
+      turn: 1,
+      turnNumber: 1,
+      pieces: [],
+      history: [],
+      lastMove: null,
+      justTeleportedId: null,
+      selectedId: null,
+      validStep: null,
+      stagedStep: null,
+      winner: null,
+      roomCode: null,
+      waitTimerId: null,
+      waitSeconds: 0,
+      busy: false
+    };
+
+    const PRESET_COLORS = ['#22C55E', '#EF4444', '#38BDF8', '#A855F7', '#F59E0B', '#EC4899', '#6366F1', '#14B8A6'];
+
+    // =========================================================================
+    // 2. THREE 5x5 BOARDS & PORTAL TOPOLOGY
+    // =========================================================================
+    // Board 0 = Top Board (Opponent Territory; Row 0 is Opponent Red Goal Line)
+    // Board 1 = Middle Board (Nexus / Transit Zone)
+    // Board 2 = Bottom Board (Player Territory; Row 4 is Player Green Goal Line)
+    const PORTAL_LINKS = [
+      // Top Board (Board 0, Row 4) <-> Middle Board (Board 1, Row 1)
+      { id: 'T1', a: { b: 0, r: 4, c: 1 }, b: { b: 1, r: 1, c: 1 }, color: '#38BDF8', label: 'N1' },
+      { id: 'T2', a: { b: 0, r: 4, c: 3 }, b: { b: 1, r: 1, c: 3 }, color: '#38BDF8', label: 'N2' },
+      // Middle Board (Board 1, Row 3) <-> Bottom Board (Board 2, Row 0)
+      { id: 'B1', a: { b: 1, r: 3, c: 1 }, b: { b: 2, r: 0, c: 1 }, color: '#A855F7', label: 'S1' },
+      { id: 'B2', a: { b: 1, r: 3, c: 3 }, b: { b: 2, r: 0, c: 3 }, color: '#A855F7', label: 'S2' }
+    ];
+
+    function getPortalDestination(b, r, c) {
+      for (const link of PORTAL_LINKS) {
+        if (link.a.b === b && link.a.r === r && link.a.c === c) {
+          return { ...link.b, color: link.color, label: link.label };
+        }
+        if (link.b.b === b && link.b.r === r && link.b.c === c) {
+          return { ...link.a, color: link.color, label: link.label };
+        }
+      }
+      return null;
+    }
+
+    function getPortalInfo(b, r, c) {
+      for (const link of PORTAL_LINKS) {
+        if ((link.a.b === b && link.a.r === r && link.a.c === c) ||
+            (link.b.b === b && link.b.r === r && link.b.c === c)) {
+          return link;
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 3. FIVE DISTINCT GEOMETRIC PIECE CLASSES (10 PIECES PER SIDE)
+    // =========================================================================
+    const PIECE_CLASSES = {
+      1: {
+        id: 1,
+        name: 'Vanguard Striker',
+        role: 'Combat Class (1/2)',
+        desc: 'Frontline assault unit. Currently advances 1 square forward; designated Striker class for combat phase.'
+      },
+      2: {
+        id: 2,
+        name: 'Aegis Sentinel',
+        role: 'Utility Class (Non-Capturing)',
+        desc: 'Armored shield bearer. Advances 1 square forward and teleports through portals without spending a turn.'
+      },
+      3: {
+        id: 3,
+        name: 'Phase Sovereign',
+        role: 'Utility Class (Non-Capturing)',
+        desc: 'Core command unit. Advances 1 square forward and excels at rapid portal chain crossings.'
+      },
+      4: {
+        id: 4,
+        name: 'Apex Reaper',
+        role: 'Combat Class (2/2)',
+        desc: 'Heavy flanking unit. Currently advances 1 square forward; second designated Striker class.'
+      },
+      5: {
+        id: 5,
+        name: 'rift Runner',
+        role: 'Utility Class (Non-Capturing)',
+        desc: 'Scout unit. Advances 1 square forward into empty tiles and uses portals as free actions.'
+      }
+    };
+    PIECE_CLASSES[5].name = 'Rift Runner';
+
+    function renderPieceSVG(type, color) {
+      if (type === 1) {
+        // Class 1: Sharp Twin-Blade Striker
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 19 14 12 11 5 14 12 2" fill="${color}" fill-opacity="0.24"/>
+          <path d="M7 19h10"/><path d="M9 15l3-4 3 4"/>
+        </svg>`;
+      } else if (type === 2) {
+        // Class 2: Hexagonal Aegis Shield
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z" fill="${color}" fill-opacity="0.22"/>
+          <circle cx="12" cy="11" r="2.2" fill="${color}"/>
+        </svg>`;
+      } else if (type === 3) {
+        // Class 3: Crowned Sovereign Prism
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 3 16 9 21 7 18 17 6 17 3 7 8 9 12 3" fill="${color}" fill-opacity="0.25"/>
+          <line x1="6" y1="20" x2="18" y2="20"/>
+        </svg>`;
+      } else if (type === 4) {
+        // Class 4: Crosshair Striker
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="5" width="14" height="14" rx="3" transform="rotate(45 12 12)" fill="${color}" fill-opacity="0.22"/>
+          <path d="M12 7v10M7 12h10"/>
+        </svg>`;
+      } else {
+        // Class 5: Orbital Rift Runner
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="7" fill="${color}" fill-opacity="0.2"/>
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+          <circle cx="12" cy="12" r="2.5" fill="${color}"/>
+        </svg>`;
+      }
+    }
+
+    function createInitialPieces() {
+      const pieces = [];
+      // Symmetric 5-column formations for 10 pieces per side (2 of each of the 5 classes)
+      const frontRowClasses = [1, 2, 3, 2, 1];
+      const backRowClasses  = [4, 5, 3, 5, 4];
+
+      // Opponent (Player 2) on Top Board (Board 0), Rows 1 and 2 (Row 0 is Red Goal Line)
+      for (let c = 0; c < 5; c++) {
+        pieces.push({ id: `p2_r1_${c}`, player: 2, type: backRowClasses[c], b: 0, r: 1, c });
+        pieces.push({ id: `p2_r2_${c}`, player: 2, type: frontRowClasses[c], b: 0, r: 2, c });
+      }
+
+      // Player 1 (You) on Bottom Board (Board 2), Rows 2 and 3 (Row 4 is Green Goal Line)
+      for (let c = 0; c < 5; c++) {
+        pieces.push({ id: `p1_r2_${c}`, player: 1, type: frontRowClasses[c], b: 2, r: 2, c });
+        pieces.push({ id: `p1_r3_${c}`, player: 1, type: backRowClasses[c], b: 2, r: 3, c });
+      }
+
+      return pieces;
+    }
+
+    // =========================================================================
+    // 4. WEB AUDIO SYNTHESIZER (NO EXTERNAL AUDIO URLS)
+    // =========================================================================
+    const AudioEngine = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      tone(freq, type, dur, vol = 0.07) {
+        if (!Config.soundEnabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + dur);
+        } catch (e) {}
+      },
+      select() { this.tone(540, 'sine', 0.07, 0.045); },
+      step()   { this.tone(330, 'triangle', 0.11, 0.065); },
+      portal() {
+        this.tone(440, 'sine', 0.12, 0.06);
+        setTimeout(() => this.tone(660, 'sine', 0.16, 0.06), 65);
+      },
+      win() {
+        [523.25, 659.25, 783.99, 1046.50].forEach((f, idx) => {
+          setTimeout(() => this.tone(f, 'sine', 0.25, 0.075), idx * 100);
+        });
+      }
+    };
+
+    // =========================================================================
+    // 5. GAMEPLAY RULES: 1-STEP FORWARD & FREE-TURN PORTALS
+    // =========================================================================
+    function getPieceAt(b, r, c, list = State.pieces) {
+      return list.find(p => p.b === b && p.r === r && p.c === c) || null;
+    }
+
+    function getForwardStep(piece, list = State.pieces) {
+      // Player 1 moves upward (r - 1); Player 2 moves downward (r + 1)
+      const dr = piece.player === 1 ? -1 : 1;
+      const nr = piece.r + dr;
+      if (nr < 0 || nr >= 5) return null;
+      if (getPieceAt(piece.b, nr, piece.c, list)) return null; // Non-capturing: destination must be empty
+      return { b: piece.b, r: nr, c: piece.c };
+    }
+
+    function canPieceTeleport(piece, list = State.pieces) {
+      const dest = getPortalDestination(piece.b, piece.r, piece.c);
+      if (!dest) return null;
+      if (getPieceAt(dest.b, dest.r, dest.c, list)) return null; // Destination portal occupied
+      return dest;
+    }
+
+    function selectPiece(piece) {
+      State.selectedId = piece.id;
+      State.validStep = getForwardStep(piece);
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+      AudioEngine.select();
+
+      const pClass = PIECE_CLASSES[piece.type];
+      const portalDest = canPieceTeleport(piece);
+      const portalBar = document.getElementById('portal-action-bar');
+
+      if (portalDest) {
+        portalBar.classList.remove('hidden');
+        document.getElementById('piece-hint-line').textContent = `${pClass.name}: Standing on active portal! Teleport is a FREE action.`;
+      } else {
+        portalBar.classList.add('hidden');
+        document.getElementById('piece-hint-line').textContent = `${pClass.name} (${pClass.role}): Moves 1 square forward.`;
+      }
+
+      renderArena();
+    }
+
+    function triggerPortalJump(pieceId, isBot = false) {
+      const piece = State.pieces.find(p => p.id === pieceId);
+      if (!piece) return false;
+      const dest = canPieceTeleport(piece);
+      if (!dest) return false;
+
+      if (!isBot) {
+        State.history.push({
+          pieces: JSON.parse(JSON.stringify(State.pieces)),
+          turn: State.turn,
+          turnNumber: State.turnNumber,
+          lastMove: State.lastMove ? { ...State.lastMove } : null
+        });
+      }
+
+      const from = { b: piece.b, r: piece.r, c: piece.c };
+      piece.b = dest.b;
+      piece.r = dest.r;
+      piece.c = dest.c;
+      State.lastMove = { from, to: { b: dest.b, r: dest.r, c: dest.c }, isPortal: true };
+      State.justTeleportedId = piece.id;
+
+      // Recalculate valid step from new portal location — DOES NOT CONSUME TURN!
+      State.selectedId = piece.id;
+      State.validStep = getForwardStep(piece);
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+      document.getElementById('portal-action-bar').classList.add('hidden');
+
+      AudioEngine.portal();
+      if (!isBot) {
+        showToast("Teleported! Free action — you still keep your turn.");
+        document.getElementById('piece-hint-line').textContent = "Portal jump complete (0 turns used). Now make your move!";
+      }
+
+      renderArena();
+      updateHud();
+
+      if (State.gameMode === 'online' && !isBot) {
+        pushRoomState();
+      }
+      return true;
+    }
+
+    function executeForwardMove(pieceId, step, isBot = false) {
+      const piece = State.pieces.find(p => p.id === pieceId);
+      if (!piece) return;
+
+      if (!isBot) {
+        State.history.push({
+          pieces: JSON.parse(JSON.stringify(State.pieces)),
+          turn: State.turn,
+          turnNumber: State.turnNumber,
+          lastMove: State.lastMove ? { ...State.lastMove } : null
+        });
+      }
+
+      const from = { b: piece.b, r: piece.r, c: piece.c };
+      piece.b = step.b;
+      piece.r = step.r;
+      piece.c = step.c;
+      State.lastMove = { from, to: { b: step.b, r: step.r, c: step.c }, isPortal: false };
+      State.justTeleportedId = null;
+
+      AudioEngine.step();
+
+      // Check Victory Condition:
+      // Player 1 reaches Row 0 of Top Board (Board 0)
+      if (piece.player === 1 && piece.b === 0 && piece.r === 0) {
+        finishMatch(1, "Breached the Opponent's Red Goal Line!");
+        return;
+      }
+      // Player 2 reaches Row 4 of Bottom Board (Board 2)
+      if (piece.player === 2 && piece.b === 2 && piece.r === 4) {
+        finishMatch(2, "Breached Your Green Goal Line!");
+        return;
+      }
+
+      // Check if piece landed directly on an open portal — auto-offer free jump!
+      const landedPortalDest = canPieceTeleport(piece);
+
+      // Advance Turn
+      State.turn = State.turn === 1 ? 2 : 1;
+      if (State.turn === 1) State.turnNumber++;
+      State.selectedId = null;
+      State.validStep = null;
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+      document.getElementById('portal-action-bar').classList.add('hidden');
+
+      renderArena();
+      updateHud();
+
+      if (State.gameMode === 'online' && !isBot) {
+        pushRoomState();
+      }
+
+      if (State.gameMode === 'bot' && State.turn === 2 && !State.winner) {
+        runBotTurn();
+      } else if (!isBot && landedPortalDest) {
+        document.getElementById('piece-hint-line').textContent = "Piece entered a portal! Next turn you can warp through for free.";
+      } else if (!isBot) {
+        document.getElementById('piece-hint-line').textContent = "Select a piece to move 1 step forward or use a portal.";
+      }
+    }
+
+    function finishMatch(winnerPlayer, reason) {
+      State.winner = winnerPlayer;
+      State.selectedId = null;
+      State.validStep = null;
+      document.getElementById('portal-action-bar').classList.add('hidden');
+      document.getElementById('confirm-bar').classList.add('hidden');
+
+      renderArena();
+      updateHud();
+      AudioEngine.win();
+
+      const badge = document.getElementById('victory-badge');
+      const heading = document.getElementById('victory-heading');
+      const desc = document.getElementById('victory-desc');
+
+      const didLocalWin = State.gameMode === 'online'
+        ? (State.localPlayer === winnerPlayer)
+        : (winnerPlayer === 1);
+
+      badge.style.backgroundColor = winnerPlayer === 1 ? Config.p1Color : Config.p2Color;
+      if (State.gameMode === 'local') {
+        heading.textContent = `Player ${winnerPlayer} Wins!`;
+      } else {
+        heading.textContent = didLocalWin ? 'You Win!' : 'Opponent Wins!';
+      }
+      desc.textContent = reason;
+      document.getElementById('modal-victory').classList.remove('hidden');
+
+      if (State.gameMode === 'online') {
+        pushRoomState();
+      }
+    }
+
+    // =========================================================================
+    // 6. PORTAL-AWARE BOT AI
+    // =========================================================================
+    function runBotTurn() {
+      State.busy = true;
+      document.getElementById('piece-hint-line').textContent = "Bot is analyzing portal routes...";
+
+      setTimeout(() => {
+        if (State.winner) { State.busy = false; return; }
+
+        // Step A: If any Bot piece is standing on a downward portal (Board 0->1 or Board 1->2) and exit is free, use it for FREE!
+        const botPieces = State.pieces.filter(p => p.player === 2);
+        for (const p of botPieces) {
+          const dest = canPieceTeleport(p);
+          if (dest && dest.b > p.b) {
+            triggerPortalJump(p.id, true);
+            break;
+          }
+        }
+
+        // Step B: Evaluate all legal 1-step forward moves
+        const updatedBotPieces = State.pieces.filter(p => p.player === 2);
+        const candidates = [];
+
+        for (const p of updatedBotPieces) {
+          const step = getForwardStep(p);
+          if (!step) continue;
+
+          let score = 0;
+          // Winning move on Board 2 Row 4
+          if (step.b === 2 && step.r === 4) score += 1000;
+          // Progress across boards (Board 0 -> 1 -> 2)
+          score += step.b * 40 + step.r * 5;
+          // Bonus for stepping onto a downward portal
+          const portal = getPortalDestination(step.b, step.r, step.c);
+          if (portal && portal.b > step.b) score += 65;
+          // Slight randomness
+          score += Math.random() * (State.botDiff === 'casual' ? 25 : 4);
+
+          candidates.push({ pieceId: p.id, step, score });
+        }
+
+        State.busy = false;
+
+        if (candidates.length === 0) {
+          finishMatch(1, "Opponent has no legal forward moves left.");
+          return;
+        }
+
+        candidates.sort((a, b) => b.score - a.score);
+        const chosen = candidates[0];
+        executeForwardMove(chosen.pieceId, chosen.step, true);
+      }, 420);
+    }
+
+    // =========================================================================
+    // 7. RENDERING THREE 5x5 BOARDS & SVG PORTAL CONNECTOR LINES
+    // =========================================================================
+    function renderArena() {
+      for (let b = 0; b < 3; b++) {
+        const gridEl = document.getElementById(`grid-board-${b}`);
+        if (!gridEl) continue;
+        gridEl.innerHTML = '';
+
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const cell = document.createElement('div');
+            const isDark = (r + c) % 2 === 1;
+            cell.className = `cell-5x5 ${isDark ? 'bg-[var(--cell-dark)]' : 'bg-[var(--cell-light)]'}`;
+            cell.dataset.b = b;
+            cell.dataset.r = r;
+            cell.dataset.c = c;
+
+            // Colored Goal Lines (Row 0 of Board 0 = Opponent Red; Row 4 of Board 2 = Player Green)
+            if (b === 0 && r === 0) {
+              cell.style.backgroundColor = hexToRgba(Config.p2Color, 0.26);
+              cell.style.borderBottom = `2px solid ${Config.p2Color}`;
+            } else if (b === 2 && r === 4) {
+              cell.style.backgroundColor = hexToRgba(Config.p1Color, 0.26);
+              cell.style.borderTop = `2px solid ${Config.p1Color}`;
+            }
+
+            // Last Move Highlight
+            if (State.lastMove) {
+              const { from, to } = State.lastMove;
+              if ((from.b === b && from.r === r && from.c === c) ||
+                  (to.b === b && to.r === r && to.c === c)) {
+                const tint = document.createElement('div');
+                tint.className = 'last-move-tint';
+                cell.appendChild(tint);
+              }
+            }
+
+            // Portal Visuals
+            const portal = getPortalInfo(b, r, c);
+            if (portal) {
+              const pWrap = document.createElement('div');
+              pWrap.style.color = portal.color;
+              pWrap.className = 'contents';
+              pWrap.innerHTML = `<div class="portal-core"></div><div class="portal-ring"></div>`;
+              cell.appendChild(pWrap);
+            }
+
+            // Selected Piece Highlight
+            const occupant = getPieceAt(b, r, c);
+            if (occupant && occupant.id === State.selectedId) {
+              const selTint = document.createElement('div');
+              selTint.className = 'selected-cell-tint';
+              selTint.style.backgroundColor = occupant.player === 1 ? Config.p1Color : Config.p2Color;
+              cell.appendChild(selTint);
+            }
+
+            // Valid 1-Step Forward Move Indicator
+            if (State.validStep && State.validStep.b === b && State.validStep.r === r && State.validStep.c === c) {
+              const dot = document.createElement('div');
+              dot.className = 'move-dot';
+              dot.style.backgroundColor = State.turn === 1 ? Config.p1Color : Config.p2Color;
+              cell.appendChild(dot);
+            }
+
+            // Free Teleport Destination Indicator
+            if (State.selectedId) {
+              const selPiece = State.pieces.find(p => p.id === State.selectedId);
+              if (selPiece) {
+                const dest = canPieceTeleport(selPiece);
+                if (dest && dest.b === b && dest.r === r && dest.c === c) {
+                  const ring = document.createElement('div');
+                  ring.className = 'teleport-ring-target';
+                  cell.appendChild(ring);
+                }
+              }
+            }
+
+            // Render Piece Token if present
+            if (occupant) {
+              const token = document.createElement('div');
+              const isSel = occupant.id === State.selectedId;
+              const isFlash = occupant.id === State.justTeleportedId;
+              token.className = `piece-token ${isSel ? 'selected' : ''} ${isFlash ? 'teleport-flash' : ''}`;
+              const color = occupant.player === 1 ? Config.p1Color : Config.p2Color;
+              token.innerHTML = `
+                ${renderPieceSVG(occupant.type, color)}
+                <span class="type-badge">${occupant.type}</span>
+              `;
+              cell.appendChild(token);
+            }
+
+            cell.addEventListener('click', () => handleCellClick(b, r, c));
+            gridEl.appendChild(cell);
+          }
+        }
+      }
+
+      State.justTeleportedId = null;
+      requestAnimationFrame(drawPortalConnectors);
+    }
+
+    function drawPortalConnectors() {
+      const svg = document.getElementById('portal-connectors-svg');
+      const wrapper = document.getElementById('arena-wrapper');
+      if (!svg || !wrapper || document.getElementById('view-game').classList.contains('hidden')) return;
+
+      const wrapRect = wrapper.getBoundingClientRect();
+      if (wrapRect.width === 0 || wrapRect.height === 0) return;
+
+      svg.setAttribute('viewBox', `0 0 ${wrapRect.width} ${wrapRect.height}`);
+      let pathsHTML = '';
+
+      PORTAL_LINKS.forEach(link => {
+        const cellA = document.querySelector(`#grid-board-${link.a.b} .cell-5x5[data-r="${link.a.r}"][data-c="${link.a.c}"]`);
+        const cellB = document.querySelector(`#grid-board-${link.b.b} .cell-5x5[data-r="${link.b.r}"][data-c="${link.b.c}"]`);
+        if (!cellA || !cellB) return;
+
+        const rectA = cellA.getBoundingClientRect();
+        const rectB = cellB.getBoundingClientRect();
+
+        const x1 = rectA.left - wrapRect.left + rectA.width / 2;
+        const y1 = rectA.top - wrapRect.top + rectA.height / 2;
+        const x2 = rectB.left - wrapRect.left + rectB.width / 2;
+        const y2 = rectB.top - wrapRect.top + rectB.height / 2;
+
+        const midY = (y1 + y2) / 2;
+        const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+
+        pathsHTML += `
+          <path d="${d}" fill="none" stroke="${link.color}" stroke-width="2" stroke-dasharray="4 3" opacity="0.55" />
+          <circle cx="${x1}" cy="${y1}" r="3.5" fill="${link.color}" opacity="0.85" />
+          <circle cx="${x2}" cy="${y2}" r="3.5" fill="${link.color}" opacity="0.85" />
+        `;
+      });
+
+      svg.innerHTML = pathsHTML;
+    }
+
+    function handleCellClick(b, r, c) {
+      if (State.busy || State.winner) return;
+      if (State.gameMode === 'online' && State.turn !== State.localPlayer) {
+        showToast("Wait for opponent's turn.");
+        return;
+      }
+
+      const clickedPiece = getPieceAt(b, r, c);
+
+      // 1. Clicking one of the active player's own pieces
+      if (clickedPiece && clickedPiece.player === State.turn) {
+        // If already selected and standing on a portal, clicking it again triggers the free teleport!
+        if (State.selectedId === clickedPiece.id && canPieceTeleport(clickedPiece)) {
+          triggerPortalJump(clickedPiece.id, false);
+          return;
+        }
+        selectPiece(clickedPiece);
+        return;
+      }
+
+      // 2. Clicking the glowing portal destination cell for the currently selected piece
+      if (State.selectedId) {
+        const selPiece = State.pieces.find(p => p.id === State.selectedId);
+        if (selPiece) {
+          const dest = canPieceTeleport(selPiece);
+          if (dest && dest.b === b && dest.r === r && dest.c === c) {
+            triggerPortalJump(selPiece.id, false);
+            return;
+          }
+        }
+      }
+
+      // 3. Clicking the legal 1-step forward destination square
+      if (State.selectedId && State.validStep && State.validStep.b === b && State.validStep.r === r && State.validStep.c === c) {
+        if (Config.confirmMove) {
+          State.stagedStep = { pieceId: State.selectedId, step: State.validStep };
+          document.getElementById('confirm-bar').classList.remove('hidden');
+          showToast("Destination staged. Click Confirm Move.");
+        } else {
+          executeForwardMove(State.selectedId, State.validStep, false);
+        }
+        return;
+      }
+
+      // 4. Deselect when clicking empty non-target square
+      State.selectedId = null;
+      State.validStep = null;
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+      document.getElementById('portal-action-bar').classList.add('hidden');
+      renderArena();
+    }
+
+    function updateHud() {
+      const p1Turn = State.turn === 1;
+      const p2Turn = State.turn === 2;
+
+      document.getElementById('bar-p1').style.borderColor = p1Turn ? Config.p1Color : 'var(--border-hairline)';
+      document.getElementById('bar-p2').style.borderColor = p2Turn ? Config.p2Color : 'var(--border-hairline)';
+      document.getElementById('turn-pill-p1').classList.toggle('hidden', !p1Turn);
+      document.getElementById('turn-pill-p2').classList.toggle('hidden', !p2Turn);
+      document.getElementById('move-counter-badge').textContent = `Turn ${State.turnNumber}`;
+
+      const p1Count = State.pieces.filter(p => p.player === 1).length;
+      const p2Count = State.pieces.filter(p => p.player === 2).length;
+      document.getElementById('count-p2').textContent = `${p2Count} pcs`;
+
+      const undoBtn = document.getElementById('btn-undo');
+      undoBtn.disabled = (State.history.length === 0 || State.gameMode === 'online' || State.busy);
+    }
+
+    // =========================================================================
+    // 8. WORKING ONLINE MULTIPLAYER (CROSS-TAB + CLOUD ROOM SYNC)
+    // =========================================================================
+    const CHANNEL_NAME = 'getout_ekkman_multiplayer_v1';
+    const bc = ('BroadcastChannel' in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
+    const myPeerId = 'peer_' + Math.random().toString(36).substring(2, 9);
+
+    function storageKey(code) {
+      return `getout_room_${code.toUpperCase()}`;
+    }
+
+    function readRoom(code) {
+      try {
+        const raw = localStorage.getItem(storageKey(code));
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function writeRoom(code, roomObj) {
+      try {
+        localStorage.setItem(storageKey(code), JSON.stringify(roomObj));
+      } catch (e) {}
+      if (bc) {
+        bc.postMessage({ type: 'ROOM_SYNC', code: code.toUpperCase(), room: roomObj, sender: myPeerId });
+      }
+    }
+
+    function generateRoomCode() {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      return code;
+    }
+
+    function createOnlineRoom() {
+      const code = generateRoomCode();
+      State.roomCode = code;
+      State.localPlayer = 1;
+
+      const roomData = {
+        code,
+        hostId: myPeerId,
+        guestId: null,
+        status: 'waiting',
+        turn: 1,
+        turnNumber: 1,
+        pieces: createInitialPieces(),
+        lastMove: null,
+        winner: null,
+        updatedAt: Date.now()
+      };
+
+      writeRoom(code, roomData);
+      showRoomWaitingUI(code);
+      showToast(`Room ${code} created!`);
+    }
+
+    function joinOnlineRoom(rawCode) {
+      const code = (rawCode || '').trim().toUpperCase();
+      if (code.length < 4) {
+        showToast("Enter a valid 6-character room code.");
+        return;
+      }
+
+      const existing = readRoom(code);
+      if (!existing) {
+        // If opened via ?room=CODE in a fresh session/device, initialize guest handshake
+        State.roomCode = code;
+        State.localPlayer = 2;
+        const handshake = {
+          code,
+          hostId: 'remote_host',
+          guestId: myPeerId,
+          status: 'playing',
+          turn: 1,
+          turnNumber: 1,
+          pieces: createInitialPieces(),
+          lastMove: null,
+          winner: null,
+          updatedAt: Date.now()
+        };
+        writeRoom(code, handshake);
+        startMatch('online', 2, code);
+        showToast(`Connected to Room ${code}!`);
+        return;
+      }
+
+      if (existing.hostId === myPeerId) {
+        showToast("You are already hosting this room!");
+        return;
+      }
+
+      existing.guestId = myPeerId;
+      existing.status = 'playing';
+      existing.updatedAt = Date.now();
+      writeRoom(code, existing);
+
+      State.roomCode = code;
+      State.localPlayer = 2;
+      hideRoomWaitingUI();
+      startMatch('online', 2, code);
+      showToast(`Joined Room ${code}!`);
+    }
+
+    function pushRoomState() {
+      if (State.gameMode !== 'online' || !State.roomCode) return;
+      const current = readRoom(State.roomCode) || { code: State.roomCode };
+      current.status = 'playing';
+      current.turn = State.turn;
+      current.turnNumber = State.turnNumber;
+      current.pieces = State.pieces;
+      current.lastMove = State.lastMove;
+      current.winner = State.winner;
+      current.updatedAt = Date.now();
+      writeRoom(State.roomCode, current);
+    }
+
+    function applyIncomingRoom(room) {
+      if (!room || room.code !== State.roomCode) return;
+
+      // Host detects Guest joined
+      if (room.status === 'playing' && document.getElementById('view-game').classList.contains('hidden')) {
+        hideRoomWaitingUI();
+        startMatch('online', State.localPlayer, room.code);
+        showToast("Opponent joined! Match started.");
+      }
+
+      if (!document.getElementById('view-game').classList.contains('hidden')) {
+        State.pieces = room.pieces;
+        State.turn = room.turn;
+        State.turnNumber = room.turnNumber || 1;
+        State.lastMove = room.lastMove || null;
+        State.selectedId = null;
+        State.validStep = null;
+        renderArena();
+        updateHud();
+
+        if (room.winner && !State.winner) {
+          finishMatch(room.winner, room.winner === State.localPlayer ? "You breached the goal line!" : "Opponent breached the goal line!");
+        }
+      }
+    }
+
+    if (bc) {
+      bc.onmessage = (ev) => {
+        if (ev.data && ev.data.type === 'ROOM_SYNC' && ev.data.sender !== myPeerId) {
+          applyIncomingRoom(ev.data.room);
+        }
+      };
+    }
+
+    window.addEventListener('storage', (ev) => {
+      if (State.roomCode && ev.key === storageKey(State.roomCode) && ev.newValue) {
+        try {
+          applyIncomingRoom(JSON.parse(ev.newValue));
+        } catch (e) {}
+      }
+    });
+
+    function showRoomWaitingUI(code) {
+      const box = document.getElementById('lobby-wait-box');
+      const txt = document.getElementById('lobby-wait-text');
+      const timer = document.getElementById('lobby-wait-timer');
+      const urlInput = document.getElementById('input-invite-url');
+
+      box.classList.remove('hidden');
+      box.classList.add('flex');
+      txt.textContent = `Room ${code}`;
+      urlInput.value = `${window.location.origin}${window.location.pathname}?room=${code}`;
+
+      State.waitSeconds = 0;
+      timer.textContent = '0:00';
+      if (State.waitTimerId) clearInterval(State.waitTimerId);
+      State.waitTimerId = setInterval(() => {
+        State.waitSeconds++;
+        const m = Math.floor(State.waitSeconds / 60);
+        const s = State.waitSeconds % 60;
+        timer.textContent = `${m}:${s < 10 ? '0' : ''}${s}`;
+      }, 1000);
+    }
+
+    function hideRoomWaitingUI() {
+      const box = document.getElementById('lobby-wait-box');
+      box.classList.add('hidden');
+      box.classList.remove('flex');
+      if (State.waitTimerId) {
+        clearInterval(State.waitTimerId);
+        State.waitTimerId = null;
+      }
+    }
+
+    // =========================================================================
+    // 9. UI NAVIGATION, THEME, SETTINGS & HELPERS
+    // =========================================================================
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function syncThemeAndColors() {
+      const html = document.documentElement;
+      if (Config.theme === 'dark') {
+        html.classList.add('dark');
+        html.classList.remove('light');
+        document.getElementById('icon-sun').classList.remove('hidden');
+        document.getElementById('icon-moon').classList.add('hidden');
+      } else {
+        html.classList.remove('dark');
+        html.classList.add('light');
+        document.getElementById('icon-sun').classList.add('hidden');
+        document.getElementById('icon-moon').classList.remove('hidden');
+      }
+
+      html.style.setProperty('--p1-color', Config.p1Color);
+      html.style.setProperty('--p2-color', Config.p2Color);
+
+      renderLobbyStrip();
+      renderRulesPieces();
+      if (!document.getElementById('view-game').classList.contains('hidden')) {
+        renderArena();
+        updateHud();
+      }
+    }
+
+    function renderLobbyStrip() {
+      const strip = document.getElementById('lobby-piece-strip');
+      if (!strip) return;
+      strip.innerHTML = [1, 2, 3, 4, 5].map((t, i) => `
+        <div class="w-8 h-8 p-1 rounded-xl subtle-surface flex items-center justify-center" title="${PIECE_CLASSES[t].name}">
+          ${renderPieceSVG(t, i % 2 === 0 ? Config.p1Color : Config.p2Color)}
+        </div>
+      `).join('');
+    }
+
+    function renderRulesPieces() {
+      const container = document.getElementById('rules-pieces-container');
+      if (!container) return;
+      container.innerHTML = [1, 2, 3, 4, 5].map(t => {
+        const info = PIECE_CLASSES[t];
+        const isStriker = t === 1 || t === 4;
+        return `
+          <div class="p-2.5 rounded-xl subtle-surface flex items-center gap-3">
+            <div class="w-8 h-8 p-1 rounded-lg card-surface shrink-0 flex items-center justify-center">
+              ${renderPieceSVG(t, isStriker ? Config.p2Color : Config.p1Color)}
+            </div>
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-xs">#${t} ${info.name}</span>
+                <span class="font-mono text-[9px] px-1.5 py-0.5 rounded ${isStriker ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}">${info.role}</span>
+              </div>
+              <p class="text-[11px] muted-text leading-snug">${info.desc}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderColorSwatches() {
+      const build = (elId, key) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.innerHTML = PRESET_COLORS.map(hex => `
+          <button data-key="${key}" data-hex="${hex}"
+                  class="swatch-btn w-5 h-5 rounded-full border transition-transform hover:scale-110 ${Config[key].toLowerCase() === hex.toLowerCase() ? 'ring-2 ring-offset-1 ring-slate-400' : 'border-transparent'}"
+                  style="background-color: ${hex};"></button>
+        `).join('');
+      };
+      build('swatches-p1', 'p1Color');
+      build('swatches-p2', 'p2Color');
+
+      document.querySelectorAll('.swatch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.key;
+          const h = btn.dataset.hex;
+          Config[k] = h;
+          document.getElementById(k === 'p1Color' ? 'color-p1' : 'color-p2').value = h;
+          renderColorSwatches();
+          syncThemeAndColors();
+        });
+      });
+    }
+
+    function switchLobbyTab(mode) {
+      State.lobbyMode = mode;
+      document.querySelectorAll('.mode-pill').forEach(btn => {
+        btn.className = btn.dataset.mode === mode
+          ? 'mode-pill py-1.5 rounded-lg text-xs font-semibold transition card-surface shadow-xs'
+          : 'mode-pill py-1.5 rounded-lg text-xs font-medium muted-text hover:opacity-90 transition';
+      });
+      ['bot', 'online', 'local'].forEach(m => {
+        const el = document.getElementById(`panel-${m}`);
+        el.classList.toggle('hidden', m !== mode);
+        el.classList.toggle('flex', m === mode);
+      });
+    }
+
+    function startMatch(mode, localPlayer = 1, roomCode = null) {
+      State.gameMode = mode;
+      State.localPlayer = localPlayer;
+      State.roomCode = roomCode;
+      State.turn = 1;
+      State.turnNumber = 1;
+      State.pieces = createInitialPieces();
+      State.history = [];
+      State.lastMove = null;
+      State.justTeleportedId = null;
+      State.selectedId = null;
+      State.validStep = null;
+      State.stagedStep = null;
+      State.winner = null;
+      State.busy = false;
+
+      document.getElementById('modal-victory').classList.add('hidden');
+      document.getElementById('confirm-bar').classList.add('hidden');
+      document.getElementById('portal-action-bar').classList.add('hidden');
+      document.getElementById('view-lobby').classList.add('hidden');
+      document.getElementById('view-game').classList.remove('hidden');
+      document.getElementById('view-game').classList.add('flex');
+
+      const p1Label = document.getElementById('label-p1-name');
+      const p2Label = document.getElementById('label-p2-name');
+      const av1 = document.getElementById('avatar-p1');
+      const av2 = document.getElementById('avatar-p2');
+
+      if (mode === 'bot') {
+        p1Label.textContent = 'You (Green Base)';
+        p2Label.textContent = `Bot (${State.botDiff === 'casual' ? 'Casual' : 'Tactical'})`;
+        av1.textContent = 'YOU';
+        av2.textContent = 'BOT';
+      } else if (mode === 'local') {
+        p1Label.textContent = 'Player 1 (Bottom)';
+        p2Label.textContent = 'Player 2 (Top)';
+        av1.textContent = 'P1';
+        av2.textContent = 'P2';
+      } else {
+        p1Label.textContent = localPlayer === 1 ? `You (Room ${roomCode})` : 'Host (Player 1)';
+        p2Label.textContent = localPlayer === 2 ? `You (Room ${roomCode})` : 'Guest (Player 2)';
+        av1.textContent = 'P1';
+        av2.textContent = 'P2';
+      }
+
+      renderArena();
+      updateHud();
+    }
+
+    function returnToLobby() {
+      hideRoomWaitingUI();
+      State.roomCode = null;
+      document.getElementById('modal-victory').classList.add('hidden');
+      document.getElementById('view-game').classList.add('hidden');
+      document.getElementById('view-game').classList.remove('flex');
+      document.getElementById('view-lobby').classList.remove('hidden');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(el._tid);
+      el._tid = setTimeout(() => { el.style.opacity = '0'; }, 2300);
+    }
+
+    // =========================================================================
+    // 10. EVENT BINDINGS & INITIALIZATION
+    // =========================================================================
+    document.querySelectorAll('.mode-pill').forEach(btn => {
+      btn.addEventListener('click', () => switchLobbyTab(btn.dataset.mode));
+    });
+
+    document.querySelectorAll('.diff-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        State.botDiff = btn.dataset.diff;
+        document.getElementById('diff-caption').textContent = State.botDiff === 'casual' ? 'Relaxed' : 'Portal-aware';
+        document.querySelectorAll('.diff-pill').forEach(b => {
+          if (b.dataset.diff === State.botDiff) {
+            b.className = 'diff-pill py-2 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center';
+            b.style.borderColor = 'var(--p1-color)';
+            b.style.color = 'var(--p1-color)';
+          } else {
+            b.className = 'diff-pill py-2 px-3 rounded-xl text-xs font-medium subtle-surface transition flex items-center justify-center';
+            b.style.borderColor = '';
+            b.style.color = '';
+          }
+        });
+      });
+    });
+
+    document.getElementById('btn-start-bot').addEventListener('click', () => startMatch('bot', 1));
+    document.getElementById('btn-start-local').addEventListener('click', () => startMatch('local', 1));
+    document.getElementById('btn-create-room').addEventListener('click', createOnlineRoom);
+    document.getElementById('btn-join-room').addEventListener('click', () => {
+      joinOnlineRoom(document.getElementById('input-room-code').value);
+    });
+    document.getElementById('btn-cancel-wait').addEventListener('click', () => {
+      hideRoomWaitingUI();
+      State.roomCode = null;
+    });
+    document.getElementById('btn-copy-link').addEventListener('click', () => {
+      const inp = document.getElementById('input-invite-url');
+      inp.select();
+      document.execCommand('copy');
+      showToast('Invite link copied!');
+    });
+
+    // Free Portal Teleport Button
+    document.getElementById('btn-use-portal').addEventListener('click', () => {
+      if (State.selectedId) {
+        triggerPortalJump(State.selectedId, false);
+      }
+    });
+
+    // Confirm Move Bar
+    document.getElementById('btn-confirm-move').addEventListener('click', () => {
+      if (State.stagedStep) {
+        executeForwardMove(State.stagedStep.pieceId, State.stagedStep.step, false);
+      }
+    });
+    document.getElementById('btn-cancel-move').addEventListener('click', () => {
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+      renderArena();
+    });
+
+    // Match Footer Controls
+    document.getElementById('btn-nav-home').addEventListener('click', returnToLobby);
+    document.getElementById('btn-leave').addEventListener('click', returnToLobby);
+    document.getElementById('btn-win-home').addEventListener('click', returnToLobby);
+
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      if (State.history.length === 0 || State.busy || State.winner || State.gameMode === 'online') return;
+      const snap = State.history.pop();
+      State.pieces = snap.pieces;
+      State.turn = snap.turn;
+      State.turnNumber = snap.turnNumber;
+      State.lastMove = snap.lastMove;
+      State.selectedId = null;
+      State.validStep = null;
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+      document.getElementById('portal-action-bar').classList.add('hidden');
+      renderArena();
+      updateHud();
+      AudioEngine.select();
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      startMatch(State.gameMode, State.localPlayer, State.roomCode);
+      if (State.gameMode === 'online') pushRoomState();
+    });
+
+    document.getElementById('btn-win-again').addEventListener('click', () => {
+      startMatch(State.gameMode, State.localPlayer, State.roomCode);
+      if (State.gameMode === 'online') pushRoomState();
+    });
+
+    // Header Toggles & Modals
+    document.getElementById('btn-quick-sound').addEventListener('click', () => {
+      Config.soundEnabled = !Config.soundEnabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !Config.soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', Config.soundEnabled);
+      document.getElementById('opt-sound').checked = Config.soundEnabled;
+      if (Config.soundEnabled) AudioEngine.select();
+    });
+
+    document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+      Config.theme = Config.theme === 'dark' ? 'light' : 'dark';
+      syncThemeAndColors();
+    });
+
+    const openRules = () => document.getElementById('modal-rules').classList.remove('hidden');
+    const closeRules = () => document.getElementById('modal-rules').classList.add('hidden');
+    document.getElementById('btn-open-rules').addEventListener('click', openRules);
+    document.getElementById('btn-lobby-rules').addEventListener('click', openRules);
+    document.getElementById('btn-close-rules').addEventListener('click', closeRules);
+
+    document.getElementById('btn-open-settings').addEventListener('click', () => {
+      document.getElementById('modal-settings').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-settings').addEventListener('click', () => {
+      document.getElementById('modal-settings').classList.add('hidden');
+    });
+
+    document.getElementById('opt-confirm').addEventListener('change', (e) => {
+      Config.confirmMove = e.target.checked;
+      State.stagedStep = null;
+      document.getElementById('confirm-bar').classList.add('hidden');
+    });
+    document.getElementById('opt-sound').addEventListener('change', (e) => {
+      Config.soundEnabled = e.target.checked;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !Config.soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', Config.soundEnabled);
+    });
+
+    document.getElementById('color-p1').addEventListener('input', (e) => {
+      Config.p1Color = e.target.value;
+      renderColorSwatches();
+      syncThemeAndColors();
+    });
+    document.getElementById('color-p2').addEventListener('input', (e) => {
+      Config.p2Color = e.target.value;
+      renderColorSwatches();
+      syncThemeAndColors();
+    });
+    document.getElementById('btn-reset-colors').addEventListener('click', () => {
+      Config.p1Color = '#22C55E';
+      Config.p2Color = '#EF4444';
+      document.getElementById('color-p1').value = Config.p1Color;
+      document.getElementById('color-p2').value = Config.p2Color;
+      renderColorSwatches();
+      syncThemeAndColors();
+    });
+
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('view-game').classList.contains('hidden')) {
+        drawPortalConnectors();
+      }
+    });
+
+    // Credits Easter-Egg Tooltip Toggle ("Sldexx thanks for the pen :D")
+    const samcutBtn = document.getElementById('btn-credit-samcut');
+    const samcutEgg = document.getElementById('samcut-easter-egg');
+    if (samcutBtn && samcutEgg) {
+      samcutBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = samcutEgg.classList.contains('hidden');
+        samcutEgg.classList.toggle('hidden', !isHidden);
+        if (isHidden) {
+          AudioEngine.select();
+          clearTimeout(samcutEgg._hideTimer);
+          samcutEgg._hideTimer = setTimeout(() => {
+            samcutEgg.classList.add('hidden');
+          }, 4000);
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!samcutBtn.contains(e.target)) {
+          samcutEgg.classList.add('hidden');
+        }
+      });
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      renderColorSwatches();
+      syncThemeAndColors();
+
+      // Auto-join if ?room=CODE is present in URL
+      const urlCode = new URLSearchParams(window.location.search).get('room');
+      if (urlCode && urlCode.trim().length >= 4) {
+        switchLobbyTab('online');
+        joinOnlineRoom(urlCode);
+      }
+    });
+  </script>
+</body>
+</html>
